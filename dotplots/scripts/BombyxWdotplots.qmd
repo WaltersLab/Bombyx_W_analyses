@@ -158,7 +158,9 @@ Write plot to external file.
 
 ```{r}
 outW_pafr <- wrap_plots(dotplotWdef) + 
-  plot_layout(ncol = 3) 
+  plot_layout(ncol = 3) +
+  plot_annotation(tag_levels = "A")
+
 ggsave(filename = "../results/Wpafr_default.jpg", plot = outW_pafr,
        width = 180, height = 90, units = "mm", scale = 1.7, dpi = 300)
 
