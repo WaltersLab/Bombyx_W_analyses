@@ -1,0 +1,60 @@
+# Assembly name:  ASM3026992v2
+# Organism name:  Bombyx mori (domestic silkworm)
+# Taxid:          7091
+# BioSample:      SAMD00586865
+# BioProject:     PRJDB15448
+# Submitter:      Shimada-lab Faculty of Science Department of Life Science, Gakushuin University
+# Date:           2023-07-06
+# Assembly type:  haploid
+# Release type:   major
+# Assembly level: Chromosome
+# Genome representation: full
+# Assembly method: Hifiasm v. 0.16.1; Bionano Solve v. 3.7
+# Genome coverage: 180x
+# Sequencing technology: PacBio Sequel lle; Bionano Saphyr
+# RefSeq category: Reference Genome
+# GenBank assembly accession: GCA_030269925.2
+# RefSeq assembly accession: GCF_030269925.1
+# RefSeq assembly and GenBank assemblies identical: no
+#
+## Assembly-Units:
+## GenBank Unit Accession	RefSeq Unit Accession	Assembly-Unit name
+## GCA_030269935.2	GCF_030269935.1	Primary Assembly
+## 	GCF_000032455.1	non-nuclear
+#
+# Ordered by chromosome/plasmid; the chromosomes/plasmids are followed by
+# unlocalized scaffolds.
+# Unplaced scaffolds are listed at the end.
+# RefSeq is equal or derived from GenBank object.
+#
+# Sequence-Name	Sequence-Role	Assigned-Molecule	Assigned-Molecule-Location/Type	GenBank-Accn	Relationship	RefSeq-Accn	Assembly-Unit	Sequence-Length	UCSC-style-name
+01	assembled-molecule	1	Chromosome	AP028171.1	=	NC_085107.1	Primary Assembly	20733010	na
+02	assembled-molecule	2	Chromosome	AP028172.1	=	NC_085108.1	Primary Assembly	8414026	na
+03	assembled-molecule	3	Chromosome	AP028173.1	=	NC_085109.1	Primary Assembly	15277987	na
+04	assembled-molecule	4	Chromosome	AP028174.1	=	NC_085110.1	Primary Assembly	18979991	na
+05	assembled-molecule	5	Chromosome	AP028175.1	=	NC_085111.1	Primary Assembly	19040149	na
+06	assembled-molecule	6	Chromosome	AP028176.1	=	NC_085112.1	Primary Assembly	16776040	na
+07	assembled-molecule	7	Chromosome	AP028177.1	=	NC_085113.1	Primary Assembly	13996402	na
+08	assembled-molecule	8	Chromosome	AP028178.1	=	NC_085114.1	Primary Assembly	16310765	na
+09	assembled-molecule	9	Chromosome	AP028179.1	=	NC_085115.1	Primary Assembly	16919606	na
+10	assembled-molecule	10	Chromosome	AP028180.1	=	NC_085116.1	Primary Assembly	17797768	na
+11	assembled-molecule	11	Chromosome	AP028181.1	=	NC_085117.1	Primary Assembly	20805025	na
+12	assembled-molecule	12	Chromosome	AP028182.1	=	NC_085118.1	Primary Assembly	17838790	na
+13	assembled-molecule	13	Chromosome	AP028183.1	=	NC_085119.1	Primary Assembly	17885526	na
+14	assembled-molecule	14	Chromosome	AP028184.1	=	NC_085120.1	Primary Assembly	13341864	na
+15	assembled-molecule	15	Chromosome	AP028185.1	=	NC_085121.1	Primary Assembly	18559688	na
+16	assembled-molecule	16	Chromosome	AP028186.1	=	NC_085122.1	Primary Assembly	14454745	na
+17	assembled-molecule	17	Chromosome	AP028187.1	=	NC_085123.1	Primary Assembly	16894347	na
+18	assembled-molecule	18	Chromosome	AP028188.1	=	NC_085124.1	Primary Assembly	15957419	na
+19	assembled-molecule	19	Chromosome	AP028189.1	=	NC_085125.1	Primary Assembly	15031942	na
+20	assembled-molecule	20	Chromosome	AP028190.1	=	NC_085126.1	Primary Assembly	12711775	na
+21	assembled-molecule	21	Chromosome	AP028191.1	=	NC_085127.1	Primary Assembly	15385712	na
+22	assembled-molecule	22	Chromosome	AP028192.1	=	NC_085128.1	Primary Assembly	18552276	na
+23	assembled-molecule	23	Chromosome	AP028193.1	=	NC_085129.1	Primary Assembly	21557352	na
+24	assembled-molecule	24	Chromosome	AP028194.1	=	NC_085130.1	Primary Assembly	19285218	na
+25	assembled-molecule	25	Chromosome	AP028195.1	=	NC_085131.1	Primary Assembly	14584101	na
+26	assembled-molecule	26	Chromosome	AP028196.1	=	NC_085132.1	Primary Assembly	11612109	na
+27	assembled-molecule	27	Chromosome	AP028197.1	=	NC_085133.1	Primary Assembly	11089506	na
+28	assembled-molecule	28	Chromosome	AP028198.1	=	NC_085134.1	Primary Assembly	10674691	na
+W	assembled-molecule	W	Chromosome	AP028199.1	=	NC_085135.1	Primary Assembly	11221128	na
+MT	assembled-molecule	MT	Mitochondrion	na	<>	NC_002355.1	non-nuclear	15643	na
