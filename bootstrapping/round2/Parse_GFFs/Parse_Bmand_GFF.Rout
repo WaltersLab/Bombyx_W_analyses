@@ -69,6 +69,17 @@ Loading required package: Seqinfo
 > bmChroms <- read.delim(file = inChr)
 > 
 > 
+> # Filter repeats to exclude low-complexity and include ONLY repeats
+> # in the library.
+> repType <- read.delim(file = "../Bombyx_repeats_library_v4_Repeatclassifier.tsv",
++                       col.names = c("repeat_family", "repeat_class", "subclass"))
+> 
+> bmRepeats <- bmRepeats[
++   S4Vectors::mcols(bmRepeats)$repeat_family %in% repType$repeat_family
++ ]
+> 
+> 
+> 
 > # create a look-up vector with `Chr` values and Accession names
 > lookupVec <- setNames(nm = bmChroms$contig ,
 +                       object = paste0("Chr",bmChroms$chromosome) )
@@ -92,16 +103,16 @@ Loading required package: Seqinfo
 +     verbose = TRUE
 +   )
 + )
-Resolving 29 chromosomes using 18 cores.
+Resolving 28 chromosomes using 18 cores.
 Overlap resolution complete.
-1170728 original annotations -> 1133244 non-overlapping output fragments.
-55512 original annotations were completely removed.
-50,990,437 bp of redundant overlapping annotation were resolved.
-Final unique repeat coverage: 213,568,342 bp.
+1089908 original annotations -> 1051926 non-overlapping output fragments.
+54736 original annotations were completely removed.
+50,786,442 bp of redundant overlapping annotation were resolved.
+Final unique repeat coverage: 210,215,850 bp.
 > 
 > print(bmSysTime)
      user    system   elapsed 
-39115.823    21.067  3804.429 
+32802.806    20.305  3133.684 
 > 
 > save(bmResolved, file = "Bmand_Repeats_Resolved_r2.Rda")
 > 
@@ -109,4 +120,4 @@ Final unique repeat coverage: 213,568,342 bp.
 > 
 > proc.time()
      user    system   elapsed 
-39144.277    22.534  3835.533 
+32826.339    21.555  3158.669 
