@@ -1275,7 +1275,7 @@ kbl(sharedObs, caption = "Observed shared repeats") |>
   scroll_box(width = "100%", height = "400px")
 
 
-write.csv(x = sharedObs, file = "SharedRepeatsObserved.csv", row.names = F)
+write.csv(x = sharedObs, file = "results_bs/SharedRepeatsObserved.csv", row.names = F)
 ```
 
 ## Bootstrap similarity metrics
