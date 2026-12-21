@@ -1,0 +1,14 @@
+"","DNA","Helitron","LINE","LTR","Penelope","rRNA","Satellite","SINE","Unknown"
+"DNA",168,0,0,8,0,0,0,0,15
+"Helitron",43,11,0,10,0,0,0,0,32
+"LINE",51,0,232,56,5,0,0,1,67
+"LTR",13,0,0,206,0,0,0,0,13
+"Penelope",1,0,0,5,2,0,0,0,1
+"rRNA",0,0,0,0,0,1,0,0,0
+"Satellite",0,0,0,0,0,0,15,0,0
+"Simple_repeat",0,0,0,0,0,0,0,0,3
+"SINE",17,1,0,7,0,0,0,5,2
+"snRNA",5,1,0,0,0,0,0,0,1
+"tRNA",3,0,0,0,0,0,0,0,0
+"Unknown",404,9,17,185,0,0,0,0,230
+Columns = TErrier, Rows = RepeatClassifier

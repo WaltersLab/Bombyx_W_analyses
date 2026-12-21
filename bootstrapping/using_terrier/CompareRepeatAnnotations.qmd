@@ -1,0 +1,600 @@
+---
+title: "Compare RepeatMaster vs TErrier annotations"
+author: James R. Walters
+date: today
+format: html
+embed-resources: true
+toc: true
+number-sections: true
+---
+
+# Overview
+
+Two different annotations of repeats have been generated for the analysis.  One uses the classifier from RepeatClassifier, and the other from TErrier.  This document explicitly compares these results.
+
+# Libraries
+
+```{r}
+library(tidyverse)
+library(patchwork)
+library(cowplot)
+```
+
+
+# Import data
+
+## Read ZWA masking fractions
+
+```{r}
+rm <- read.csv("../round2/results_bs/RepeatsByTypeZWA_3taxa.csv")
+terrier <- read.csv("results_bs/RepeatsByTypeZWA_3taxa_Terrier.csv")
+```
+
+
+## Read annotations
+
+```{r}
+
+rmLib <- read.delim(file =  "../round2/Bombyx_repeats_library_v4_Repeatclassifier.tsv",
+                      header = FALSE,
+                      col.names = c("repeat_family", "repeat_class", "subclass"))
+
+# parsing of the library fasta resulted in some extra white-spaces.
+rmLib$repeat_family <- trimws(rmLib$repeat_family)
+rmLib$repeat_class <- trimws(rmLib$repeat_class)
+rmLib$subclass <- trimws(rmLib$subclass)
+rmLib$repeat_class[rmLib$repeat_class == "PLE"] <- "Penelope"
+rmLib$repeat_class[rmLib$repeat_class == "RC"] <- "Helitron"
+```
+
+
+
+```{r}
+
+teLib <- read.delim(file = paste0( "Bombyx_repeats_library_v4_Terrier.tsv"),
+                      header = FALSE,
+                      col.names = c("repeat_family", "repeat_class", "subclass"))
+
+# parsing of the library fasta resulted in some extra white-spaces.
+teLib$repeat_family <- trimws(teLib$repeat_family)
+teLib$repeat_class <- trimws(teLib$repeat_class)
+teLib$subclass <- trimws(teLib$subclass)
+teLib$repeat_class[teLib$repeat_class == "PLE"] <- "Penelope"
+teLib$repeat_class[teLib$repeat_class == "RC"] <- "Helitron"
+```
+
+
+
+```{r}
+lib <- merge(rmLib[1:2], teLib[1:2], by = "repeat_family")
+names(lib)[2:3] <- c("rm", "te")
+```
+
+
+# Compare libraries
+
+## Cross tabulate
+```{r}
+xtabLib <- table(lib[2:3])
+as.matrix(xtabLib)
+```
+
+```{r}
+outxtab <- "results_compare_anno/crosstable.csv"
+write.csv(as.matrix(xtabLib), file = outxtab)
+cat("Columns = TErrier, Rows = RepeatClassifier\n", file = outxtab, append = TRUE)
+```
+
+
+
+
+```{r}
+classDF <- as.data.frame(xtabLib)
+
+names(classDF) <- c(
+  "RepeatClassifier", "TErrier", "count"
+)
+```
+
+## Tile plot
+
+```{r}
+repTile <- ggplot(classDF, aes(x = TErrier, y = RepeatClassifier)) +
+  geom_tile(
+    aes(fill = count),
+    colour = "grey85",
+    linewidth = 0.3
+  ) +
+  geom_text(
+    aes(
+      label = ifelse(count == 0, "", count),
+      colour = count >= 150
+    ),
+    size = 3.5
+  ) +
+  scale_fill_gradient(
+    low = "white",
+    high = "navyblue",
+    name = "Repeat families"
+  ) +
+  scale_colour_manual(
+    values = c("black", "white"),
+    guide = "none"
+  ) +
+  scale_x_discrete(position = "top") +
+  scale_y_discrete(limits = rev) +
+  theme_minimal() +
+  theme(
+    panel.grid = element_blank(),
+    axis.text.x = element_text(
+      angle = 45, vjust = 0.0, hjust = 0
+    ),
+    axis.ticks = element_blank()
+  ) +
+  labs(
+   # title = "Repeat annotation comparison",
+    x = "TErrier",
+    y = "RepeatClassifier"
+  )
+
+repTile
+```
+
+```{r}
+
+
+ggsave(plot = repTile, "results_compare_anno/Tile_Plot_Repeats_Xtab.tiff",
+       device = ragg::agg_tiff,
+       width = 180,
+       height = 120,
+       units = "mm",
+       res    = 300,
+       compression = "lzw",
+       bg = "white",
+      )
+
+```
+
+## Row Proportion Heatmap
+
+```{r}
+classProp <- classDF |>
+  dplyr::group_by(RepeatClassifier) |>
+  dplyr::mutate(
+    proportion = count / sum(count),
+    percent = 100 * proportion
+  ) |>
+  dplyr::ungroup()
+```
+
+
+A similar plot, but it shades by proportion of Row, which would highlight the discrepancies when off-axis...
+
+```{r}
+ggplot(classProp, aes(x = TErrier, y = RepeatClassifier)) +
+  geom_tile(
+    aes(fill = proportion),
+    colour = "grey85",
+    linewidth = 0.3
+  ) +
+  geom_text(
+    aes(
+      label = ifelse(count == 0, "", count),
+      colour = proportion >= 0.5
+    ),
+    size = 3.5
+  ) +
+  scale_fill_gradient(
+    low = "white",
+    high = "navyblue",
+    limits = c(0, 1),
+    labels = scales::label_percent(),
+    name = "Row proportion"
+  ) +
+  scale_colour_manual(
+    values = c("black", "white"),
+    guide = "none"
+  ) +
+  scale_x_discrete(position = "top") +
+  scale_y_discrete(limits = rev) +
+  theme_minimal() +
+  theme(
+    panel.grid = element_blank(),
+    axis.text.x = element_text(angle = 45, hjust = 0)
+  ) +
+  labs(x = "TErrier", y = "RepeatClassifier")
+```
+
+
+## Bar Plot 
+
+```{r}
+
+crossTab <- xtabLib
+classCounts <- dplyr::bind_rows(
+  data.frame(
+    repeat_class = names(rowSums(crossTab)),
+    n_families = as.numeric(rowSums(crossTab)),
+    annotation = "RepeatClassifier"
+  ),
+  data.frame(
+    repeat_class = names(colSums(crossTab)),
+    n_families = as.numeric(colSums(crossTab)),
+    annotation = "TErrier"
+  )
+) |>
+  tidyr::complete(
+    repeat_class, annotation,
+    fill = list(n_families = 0)
+  ) |>
+  dplyr::mutate(
+    annotation = factor(annotation,
+                        levels = c("RepeatClassifier", "TErrier")),
+    repeat_class = factor(
+      repeat_class,
+      levels = c("DNA", "Helitron", "LINE", "LTR", "Penelope",
+                 "SINE", "Satellite", "Simple_repeat",
+                 "rRNA", "snRNA", "tRNA", "Unknown")
+    )
+  )
+```
+
+
+```{r}
+barLib <- ggplot(classCounts,
+       aes(x = repeat_class, y = n_families, fill = annotation)) +
+  geom_col(position = position_dodge(width = 0.8),
+           width = 0.7) +
+  scale_fill_manual(
+    values = c("RepeatClassifier" = "#0072B2",
+               "TErrier" = "#D55E00")
+  ) +
+  labs(x = "Repeat Type",
+       y = "Number of repeat families",
+       fill = "Annotation") +
+  theme_classic() +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    legend.position = "inside",
+    #legend.position.inside = c(0.01, 0.01),
+    legend.justification.inside = c("center", "top"),
+    legend.direction="horizontal",
+  )
+
+barLib
+```
+
+
+## Merge tile and bar plots
+
+```{r}
+barTile <- ( repTile + barLib ) +  plot_annotation(tag_levels = "A")
+
+barTile
+```
+
+
+```{r}
+ggsave(plot = barTile, "results_compare_anno/LibAnnotContrast.tiff",
+       device = ragg::agg_tiff,
+       width = 180,
+       height = 90,
+       units = "mm",
+       res    = 300,
+       compression = "lzw",
+       bg = "white",
+       scale = 1.8
+      )
+```
+
+
+# Compare W vs A proportions
+
+Generate tidy version of data that can be worked with.
+```{r}
+
+combinedReps <- dplyr::bind_rows(
+  RepeatClassifier = rm,
+  TErrier = terrier,
+  .id = "method"
+) |>
+  tidyr::pivot_longer(
+    cols = -c(repeat_class, method),
+    names_to = c("assembly", "zwa"),
+    names_sep = "_",
+    values_to = "repeat_percent"
+  ) |>
+  dplyr::mutate(
+    assembly = factor(
+      assembly,
+      levels = c("mori", "mandarina", "p50ma")
+    ),
+    zwa = factor(zwa, levels = c("W", "A", "Z")),
+    method = factor(
+      method,
+      levels = c("RepeatClassifier", "TErrier")
+    ),
+    repeat_class = factor(
+      repeat_class,
+      levels = unique(rm$repeat_class)
+    )
+  ) |>
+  dplyr::arrange(repeat_class, assembly, zwa, method)
+
+
+```
+
+# Reformat
+
+Now we will reformulate the table, with comparisons within repeat type between annotations for ZWA, with separate panels for the assemblies.
+
+
+```{r}
+masterRepeatTable <- combinedReps |>
+  # Place the two annotation methods side by side
+  tidyr::pivot_wider(
+    id_cols = c(assembly, repeat_class, zwa),
+    names_from = method,
+    values_from = repeat_percent
+  ) |>
+  # Calculate the percentage-point difference
+  dplyr::mutate(
+    difference = TErrier - RepeatClassifier
+  ) |>
+  # Expand chromosome groups into columns
+  tidyr::pivot_wider(
+    id_cols = c(assembly, repeat_class),
+    names_from = zwa,
+    values_from = c(RepeatClassifier, TErrier, difference),
+    names_glue = "{zwa}_{.value}",
+    names_vary = "slowest",
+    names_sort = TRUE
+  ) |>
+  # Arrange columns explicitly
+  dplyr::select(
+    assembly, repeat_class,
+    W_RepeatClassifier, W_TErrier, W_difference,
+    A_RepeatClassifier, A_TErrier, A_difference,
+    Z_RepeatClassifier, Z_TErrier, Z_difference
+  ) |>
+  dplyr::arrange(assembly, repeat_class) |>
+  dplyr::mutate(
+    dplyr::across(where(is.numeric), ~ round(.x, 3))
+  )
+```
+
+
+And nicely format it for Kable.
+
+```{r}
+assemblyRows <- table(masterRepeatTable$assembly)
+
+masterRepeatTable |>
+  dplyr::select(-assembly) |>
+  kableExtra::kbl(
+    digits = 3,
+    col.names = c(
+      "Repeat class",
+      rep(c("RM", "TErrier", "Diff."), 3)
+    ),
+    caption = "Comparison of repeat classification methods 
+               across genome assemblies.",
+    align = c("l", rep("r", 9))
+  ) |>
+  kableExtra::add_header_above(
+    c(" " = 1, "W" = 3, "Autosomes" = 3, "Z" = 3)
+  ) |>
+  kableExtra::pack_rows(
+    index = assemblyRows
+  ) |>
+  kableExtra::kable_styling(
+    full_width = FALSE,
+    bootstrap_options = c("striped", "condensed"),
+    font_size = 11
+  )
+```
+
+
+## Write table
+
+```{r}
+masterRepeatTable |> 
+  select(-contains("diff")) |> 
+  filter( assembly != "p50ma") |> 
+  write.csv(
+  file = "results_compare_anno/RepeatClassification_Comparison.csv",
+  row.names = FALSE,
+  na = "NA"
+)
+```
+
+
+```{r}
+writexl::write_xlsx(
+  masterRepeatTable,
+  path = "results_compare_anno/RepeatClassification_Comparison.xlsx"
+)
+```
+
+
+
+# Visualize relative enrichment
+
+Focusing on the W versus Autosomes (as Z is basically comparable to autosomes), so the relative enrichments of repeat types on W vs A.  So considering only repetitive sequences, how does the proportion of each type change on W vs A.  And then, how does that change with repeat annotation?
+
+```{r}
+compositionEnrichment <- combinedReps |>
+  dplyr::filter(
+    zwa %in% c("W", "A"),
+    !repeat_class %in% c(
+      "snRNA", "tRNA", "rRNA", "Simple_repeat"
+    )
+  ) |>
+  # Calculate each class as a proportion of all included repeats
+  dplyr::group_by(assembly, method, zwa) |>
+  dplyr::mutate(
+    total_repeat_percent = sum(repeat_percent, na.rm = TRUE),
+    composition = repeat_percent / total_repeat_percent
+  ) |>
+  dplyr::ungroup() |>
+  # Place W and autosomal proportions alongside one another
+  dplyr::select(assembly, method, repeat_class, zwa, composition) |>
+  tidyr::pivot_wider(
+    names_from = zwa,
+    values_from = composition
+  ) |>
+  # Calculate enrichment
+  dplyr::mutate(
+    enrichment = W / A,
+    log2_enrichment = log2(enrichment)
+  )
+
+
+compositionEnrichment <- compositionEnrichment |>
+  dplyr::left_join(
+    combinedReps |>
+      dplyr::filter(zwa == "W") |>
+      dplyr::select(
+        assembly, method, repeat_class,
+        W_percent = repeat_percent
+      ),
+    by = c("assembly", "method", "repeat_class")
+  )
+```
+
+
+## First attempt
+
+```{r}
+plotEnrichment <- ggplot(
+  compositionEnrichment |>
+    dplyr::filter(is.finite(log2_enrichment), assembly != "p50ma" )
+    ,
+  aes(x = enrichment, y = repeat_class)
+) +
+  geom_vline(
+    xintercept = 1,
+    linetype = "dashed",
+    colour = "grey40"
+  ) +
+  geom_line(
+    aes(group = repeat_class),
+    colour = "grey65",
+    linewidth = 0.6
+  ) +
+  geom_point(
+    aes(colour = method, shape = method),
+    size = 3
+  ) +
+  scale_colour_manual(
+    values = c(
+      RepeatClassifier = "#0072B2",
+      TErrier = "#D55E00"
+    )
+  ) +
+  scale_shape_manual(
+    values = c(RepeatClassifier = 1, TErrier = 16)
+  ) +
+  scale_x_continuous(
+    trans = "log2",
+    breaks = c(1/128, 1/32, 1/8, 1/2, 1, 2, 8, 32),
+    labels = c("1/128", "1/32", "1/8", "1/2", "1", "2", "8", "32")
+  ) +
+  facet_wrap(~ assembly, nrow = 1) +
+  theme_bw() +
+  theme(
+    legend.position = "bottom",
+    strip.text = element_text(face = "italic")
+  ) +
+  labs(
+    x = "Relative enrichment on W (W:A ratio)",
+    y = "Repeat class",
+    colour = "Classification",
+    shape = "Classification"
+  )
+
+plotEnrichment
+```
+
+
+## Second attempt
+
+```{r}
+
+plotEnrichment <- ggplot(
+  compositionEnrichment |>
+    dplyr::filter(is.finite(log2_enrichment), assembly != "p50ma" )
+    ,
+  aes(x = enrichment, y = repeat_class)
+) +
+  geom_vline(
+    xintercept = 1,
+    linetype = "dashed",
+    colour = "grey40"
+  ) +
+  geom_line(
+    aes(group = repeat_class),
+    colour = "grey65",
+    linewidth = 0.6
+  ) +
+  geom_point(
+    aes(colour = method, size = W_percent),
+    alpha = 0.75
+  ) +
+  scale_size_area(
+    max_size = 9,
+    breaks = c(1, 10, 25, 50),
+    name = "W coverage (%)"
+  ) +
+  scale_colour_manual(
+    values = c(
+      RepeatClassifier = "#0072B2",
+      TErrier = "#D55E00"
+    )
+  ) +
+  scale_x_continuous(
+    trans = "log2",
+    breaks = c(1/128, 1/32, 1/8, 1/2, 1, 2, 8, 32),
+    labels = c("1/128", "1/32", "1/8", "1/2", "1", "2", "8", "32")
+  ) +
+  facet_wrap(~ assembly, nrow = 1) +
+  theme_bw() +
+  theme(
+    legend.position = "bottom",
+    strip.text = element_text(face = "italic"),
+    panel.grid.minor.x = element_blank(),
+    panel.grid.major.x = element_blank()
+  ) +
+  labs(
+    x = "Relative enrichment on W\n(W:Autosome ratio)",
+    y = "Repeat type",
+    colour = "Annotation"
+  )
+
+plotEnrichment
+
+```
+
+
+
+```{r}
+
+
+ggsave(plot = plotEnrichment, "results_compare_anno/WvsA_composition.tiff",
+       device = ragg::agg_tiff,
+       width = 180,
+       height = 120,
+       units = "mm",
+       res    = 300,
+       compression = "lzw",
+       bg = "white",
+      )
+
+```
+
+
+# Session Info
+```{r}
+sessionInfo()
+```
+
