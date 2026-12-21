@@ -141,6 +141,7 @@ p50maChrLengths <- setNames(object = p50maChroms$length ,
 
 ```{r}
 repType <- read.delim(file = paste0( "Bombyx_repeats_library_v4_Repeatclassifier.tsv"),
+                      header = FALSE,
                       col.names = c("repeat_family", "repeat_class", "subclass"))
 
 # parsing of the library fasta resulted in some extra white-spaces.
@@ -149,28 +150,32 @@ repType$repeat_class <- trimws(repType$repeat_class)
 repType$subclass <- trimws(repType$subclass)
 repType$repeat_class[repType$repeat_class == "PLE"] <- "Penelope"
 repType$repeat_class[repType$repeat_class == "RC"] <- "Helitron"
-table(repType$repeat_class)
-nrow(repType)
+
 
 ```
 
-### Parsing repeat type
+### Tabulate repeats
 
-I think Martina updated the naming scheme of the library after repeat masking. So to map repeat family to type (class), I need to replace the “origin” prefix.
+```{r}
+repTable <- table(repType$repeat_class)
+repTableProp <- as.vector(prop.table(repTable))
 
-> NOTE: this will likely not be necessary with new repeat libraries.
-
-```{r, eval = F}
-fixRep <- repType$repeat_family
-fixRep <- sub(pattern = "p50ma" , replacement ="GCF" , x = fixRep)
-fixRep <- sub(pattern = "p50T" , replacement ="GCA" , x = fixRep)
-fixRep <- sub(pattern = "Sakado" , replacement ="mandarina" , x = fixRep)
-fixRep <- sub(pattern = "Dazao_" , replacement ="" , x = fixRep)
-
-repType$repeat_family <- fixRep
-
-# head(sort(table(fixRep), decreasing = T ))
+repDF <- data.frame("Count" = c(as.vector(repTable), sum(repTable)), 
+                    "Percent" = round(c(repTableProp, sum(repTableProp)), 4) *100,
+                    row.names = c(names(repTable), "Total")
+                    )
+kbl(repDF) |>  
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                font_size = 9, fixed_thead = T) |>
+  scroll_box(width = "100%")
 ```
+
+```{r}
+write.csv(repDF, file = "results_bs/RepeatLibraryTable_RepClass.csv", row.names = T)
+```
+
+
+
 
 # Summarize GFF Resolutions
 
@@ -1302,7 +1307,7 @@ With the bootstrapped similarity observations, we can plot the full distribution
 pointSize <- 0.5
 
 plotJaccardViol <- ggplot(sharedBoot, aes(x = chromosome, y = jaccard_corrected)) +
-  geom_violin(fill = "dodgerblue") +
+  geom_violin(fill = "magenta3") +
   geom_point(data = sharedObs, aes(x = chromosome, y = jaccard), size = pointSize) +
   ylab("Jaccard Similarity") + xlab("Chromosome") +
   theme_bw() +
@@ -1386,14 +1391,33 @@ write.csv(x = jaccard_out_clean, file = "results_BS/Jaccard_Clean.csv", row.name
 These are less compelling than plotting the entire distributions, I think. 
 
 ```{r}
-ggplot(data = sharedObs, aes(x = chromosome, y = jaccard) ) +
+plotJaccardCIs <- ggplot(data = sharedObs, aes(x = chromosome, y = jaccard) ) +
   geom_point() +
   geom_linerange(aes(x = chromosome,
                      ymin=jaccard_ci$ci_lower, 
                      ymax=jaccard_ci$ci_upper)) +
+  ylab("Jaccard Similarity") + xlab("Chromosome") +
   theme_bw() +
   theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1))
+
+plotJaccardCIs
 ```
+
+
+
+```{r}
+ggsave(plot = plotJaccardCIs, 
+       filename = "results_bs/JaccardByChromCIs.tiff", 
+      device = ragg::agg_tiff,
+      width  = 180, height = 90, units = "mm",
+      res    = 300,
+      compression = "lzw",
+      bg = "white",
+      scale = .8)
+
+```
+
+
 
 We can get the 95% CI for the difference between the W and the median values from all other chromosomes.
 ```{r}
