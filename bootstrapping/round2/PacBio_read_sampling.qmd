@@ -1,0 +1,472 @@
+---
+title: "Resampling PacBio Reads"
+author: James R. Walters
+date: today
+format: html
+embed-resources: true
+toc: true
+number-sections: true
+---
+
+
+
+# Overview
+To complement the analysis of repeat content across chromosomes using the assemblies, we also analyze the sequencing reads directly. We are particularly interested in the shared repeat content, and whether the W is different from other chromosomes.
+
+The strategy for this will involve parsing reads by chromosome, based on reference alignment or W-classification. Then the reads will be repeat-masked. A non-redundant tabulation of repeats per read will be generated, along with an inventory of reads (with lengths) for each chromosome.  This will allow the sampling of approximately equal total basepairs per chromosome, from which repeat content can be summarized and similarity measured as the Jaccard Index.
+
+# Libraries
+```{r}
+library(BootstrapBombyxRepeats)
+library(kableExtra)
+library(ggplot2)
+library(dplyr)
+library(patchwork)
+```
+
+# Input data
+
+
+Read in the table of unique repeats per PB read.  This is a large file, nearly 3 Gb unzipped text.
+
+
+## Import repeats
+```{r}
+PBdatadir <- "PacBioReads_Data/"
+
+colLabs <- c("readID","family", "chromosome", "taxon")
+
+pbrepeats <- read.delim(file = paste0(PBdatadir,"Reads_repeatmasker_out.tsv.gz"), 
+                                      col.names = colLabs)
+```
+
+I need to relabel the `taxon` values.
+
+```{r}
+unique(pbrepeats$taxon)
+
+pbrepeats$taxon[pbrepeats$taxon == "Bmandarina"] <- "mandarina"
+# W sequence has taxon = p50ma, so assign mandarina
+pbrepeats$taxon[pbrepeats$taxon == "p50ma"] <- "mandarina"
+pbrepeats$taxon[pbrepeats$taxon == "p50T"] <- "mori"
+```
+
+
+```{r}
+read_counts <- pbrepeats |>
+  distinct(taxon, chromosome, readID) |>
+  count(taxon, chromosome, name = "n_reads")
+
+read_counts |> tidyr::pivot_wider(names_from = taxon,
+                                  values_from = n_reads)
+```
+
+## Import read inventory
+
+This is a table of all reads mapping to each chromosome, with each read's length.
+
+```{r}
+inventory <-  read.delim(file = paste0(PBdatadir,"Reads_length_info.tsv.gz"),
+                         col.names = c("readID", "read_length", "chromosome", "taxon"))
+```
+
+Similarly relabel taxon values.
+
+```{r}
+head(inventory)
+
+inventory$taxon[inventory$taxon == "Bmandarina"] <- "mandarina"
+# W sequence has taxon = p50ma, so assign mandarina
+inventory$taxon[inventory$taxon == "p50ma"] <- "mandarina"
+inventory$taxon[inventory$taxon == "p50T"] <- "mori"
+```
+
+For some reason, two reads are duplicated in the inventory. 
+```{r}
+head(sort(table(inventory$readID), decreasing = T))
+```
+
+
+So we will uniqify the inventory by row. This was detected in running `build_pacbio_data` below on the original data as entered.  So use `distinct()` here.
+
+```{r}
+inventory <- distinct(inventory)
+```
+
+
+
+Inspect distribution of read lengths
+
+```{r}
+inventory |> group_by(taxon, chromosome) |> 
+  summarize(
+    count = n(),
+    min = min(read_length),
+    q25 = quantile(read_length, 0.25),
+    median = median(read_length),
+    mean = mean(read_length),
+    q75 = quantile(read_length, 0.75),
+    max = max(read_length),
+    stddev = sd(read_length)) |> 
+  kbl(caption = "Read length distribution") |>  
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                font_size = 9, fixed_thead = T) |>
+  scroll_box(width = "100%")
+```
+
+
+```{r, fig}
+ggplot(data = inventory, aes(x=chromosome, y = read_length)) +
+  geom_violin(fill = "gold", draw_quantiles = 0.5) +
+  facet_grid( taxon ~ .) +
+  theme_bw() +
+  theme (axis.text.x = element_text(angle = 90, vjust = 0.5, hjust =0)) 
+  
+```
+
+
+## Correct duplicated read names
+
+For some reason, associated with the duplicated read entries, the corresponding read names in the incidence table result in a `_1` being appended to these two names:
+
+```{r}
+unique(grep("_1", x = pbrepeats$readID, fixed=T, value = T) )
+```
+
+So we will remove the `_1` so that the names in `incidence` corresponding to `inventory`.
+
+```{r}
+pbrepeats$readID <- gsub(pattern = "_1", replacement = "",
+                         fixed = TRUE, x = pbrepeats$readID)
+```
+
+# Build pacbio object
+
+We combine the inventory of reads with the table of repeats detected for each read into a unified data object that will support the downstream bootstrapping.
+
+```{r}
+pbdata <- build_pacbio_data(
+  inventory = inventory,
+  incidence = pbrepeats,
+  read_col = "readID",
+  chromosome_col = "chromosome",
+  taxon_col = "taxon",
+  length_col = "read_length",
+  family_col = "family"
+)
+```
+
+The result is a list containing the streamlined version of the inputs, and some summary tables of the input data.
+
+* `inventory` contains the basically the same as the input.
+* `incidence` just translates the repeat occurence table into a smaller, simpler table where read info is simply indexed by an integer referring to the `inventory` table. This streamlines the data and makes sampling more efficient.
+* `group_summary` contains a summary of the data by taxon & chromosome
+
+```{r}
+str(pbdata)
+
+kbl(pbdata$group_summary, caption = "group_summary") |>  
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                font_size = 9, fixed_thead = T) |>
+  scroll_box(width = "100%")
+```
+
+
+
+
+```{r}
+write.csv( x= pbdata$group_summary , 
+           file= "results_bs/PacBioReads_RepeatsSummary.csv", 
+           row.names = F)
+```
+
+
+# Sample a chromosome
+
+There is a "utility" function that performs sampling on a single chromosome & taxon, using the data structure. It returns a vector of the indices corresponding to `read_row` that will be used in the sample of repeats, and other results.
+
+```{r}
+testInv <- pbdata$inventory |> 
+  filter(taxon == "mori", chromosome == "W")
+
+tmpWsamp <- sample_pacbio_bp(inventory = testInv,
+                             target_bp = 1e7, # 10 mbp
+                             seed = 123)
+
+str(tmpWsamp)
+```
+
+
+# Sampling for Jaccard
+
+We have a function that generates random samples of each chromosome for a set length of bases.
+
+```{r}
+system.time({
+  jacSamples <- subsample_pacbio_jaccard(
+    pacbio = pbdata,
+    target_bp = 25e6,
+    taxa = c("mori", "mandarina"),
+    n_rep = 5000,
+    seed = 1234
+  )
+})
+```
+
+
+It returns a table of jaccard values and related data for each sample for each chromosome.
+
+```{r}
+# Give the first 50 rows as an example.
+kbl(head(jacSamples, n = 50), caption = "Jaccard Samples") |>  
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                font_size = 9, fixed_thead = T) |>
+  scroll_box(width = "100%", height = "400px")
+```
+
+
+
+# Richness
+
+Using results from the sampling for Jaccard, we can first examine patterns of richness across chromosomes within the assemblies.
+
+
+```{r}
+richSamples <- jacSamples |>
+  dplyr::select(
+    chromosome, replicate, target_bp,
+    taxon_1, taxon_2,
+    richness_1, richness_2
+  ) |>
+  tidyr::pivot_longer(
+    cols = c(taxon_1, taxon_2, richness_1, richness_2),
+    names_to = c(".value", "taxon_index"),
+    names_sep = "_"
+  ) |>
+  dplyr::select(-taxon_index)
+```
+
+
+
+## Plot richness
+
+
+```{r}
+richSamples <- richSamples |>
+  dplyr::mutate(
+    zwa = factor(
+      dplyr::case_when(
+        chromosome == "W" ~ "W",
+        chromosome == "Chr01" ~ "Z",
+        TRUE ~ "A"
+      ),
+      levels = c("W", "Z", "A")
+    )
+  )
+
+richViol <- ggplot(
+  richSamples,
+  aes(x = chromosome, y = richness, fill = taxon)
+) +
+  geom_violin(lwd = 0.2) +
+  #facet_grid(taxon ~ .) +
+  scale_fill_manual(values = c( "#D55E00", "#0072B2"))  +
+  theme_bw() +
+  labs(
+    x = "Chromosome",
+    y = "Repeat family richness",
+    fill = "Taxon",
+  ) +
+  theme(
+    axis.text.x = element_text(
+      angle = 90, vjust = 0.5, hjust = 1
+    ),
+    strip.text = element_text(face = "italic"),
+    legend.position = "top"
+  )
+
+richViol
+```
+
+
+## Relative richness
+
+We can assess the relative difference in richness on the W versus median non-W for each sampling of sequencing reads. This is expressed as percent reduction in richness
+
+```{r}
+richContrast <- richSamples |>
+  dplyr::group_by(taxon, replicate) |>
+  dplyr::summarise(
+    W_richness = richness[chromosome == "W"],
+    nonW_median = median(richness[chromosome != "W"]),
+    nonW_min = min(richness[chromosome != "W"]),
+    .groups = "drop"
+  ) |>
+  dplyr::mutate(
+    relative_richness = W_richness / nonW_median,
+    percent_reduction = 100 * (1 - relative_richness),
+    difference_from_min = W_richness - nonW_min
+  )
+```
+
+
+And then this statistic of percent reduction in Richness is summarized as an average across samples, as well as the 95% CIs.
+
+```{r}
+richContrast |>
+  dplyr::group_by(taxon) |>
+  dplyr::summarise(
+    median_reduction = median(percent_reduction),
+    mean_redaction = mean(percent_reduction),
+    lower = quantile(percent_reduction, 0.025),
+    upper = quantile(percent_reduction, 0.975),
+    .groups = "drop"
+  )
+```
+
+
+# Sample Jaccard
+
+We can assess the distribution of Jaccard values from the repeated sub-samples.
+
+```{r}
+
+jacViol <- ggplot(jacSamples, aes(x = chromosome, y = jaccard)) +
+  geom_violin(fill = "#9467BD") +
+  #geom_point(data = sharedObs, aes(x = chromosome, y = jaccard)) +
+  ylab("Jaccard Similarity") + 
+  xlab("Chromosome") +
+  theme_bw() +
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1))
+
+plot(jacViol)
+```
+
+
+```{r}
+ggsave(plot = jacViol, "results_bs/PacBioReads_JaccardDistributions.tiff",
+       device = ragg::agg_tiff,
+       width = 180,
+       height = 100,
+       units = "mm",
+       res    = 300,
+       compression = "lzw",
+       bg = "white",
+      )
+```
+
+
+# Observed Jaccard
+
+And we can also calculate the observed Jaccard values from the total data.
+
+These will inevitably be greater than the resampled values, because we are sampling the _entire_ data set to observe repeats. So rare repeats missing from the samples will be counted in the full data set.
+
+```{r}
+
+jacObs <- observed_pacbio_jaccard( pacbio = pbdata)
+
+kbl(jacObs, caption = "Jaccard Observed") |>  
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                font_size = 9, fixed_thead = T) |>
+  scroll_box(width = "100%", height = "400px")
+```
+
+
+```{r}
+write.csv(x= jacObs , 
+           file= "results_bs/PacBioReads_JaccardObserved.csv", 
+           row.names = F)
+```
+
+
+```{r}
+jacObs |> 
+  filter(chromosome == "W") |> 
+  select("jaccard")
+
+jacObs |> 
+  filter(chromosome != "W") |> 
+  select("jaccard") |> 
+  summary()
+```
+
+```{r}
+
+ggplot(jacSamples, aes(x = chromosome, y = jaccard)) +
+  geom_violin(fill = "magenta3") +
+  geom_point(data = jacObs, aes(x = chromosome, y = jaccard)) +
+  ylab("Jaccard Similarity") + 
+  theme_bw() +
+  labs(title = "Jaccard similarity", subtitle = "Points = Observed, Violin = 1000 samples of 50 Mbp") +
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1))
+```
+
+
+
+# Merge figures
+
+## Revise Richness
+
+```{r}
+richViol <- ggplot(
+  richSamples,
+  aes(x = chromosome, y = richness, fill = taxon)
+) +
+  geom_violin(lwd = 0.2) +
+  #facet_grid(taxon ~ .) +
+  scale_fill_manual(values = c( "#D55E00", "#0072B2"))  +
+  theme_bw() +
+  labs(
+    x = NULL,
+    y = "# Repeat Families",
+    fill = "Taxon",
+  ) +
+  theme(
+    axis.text.x =  element_blank(),
+    strip.text = element_text(face = "italic"),
+    legend.title = element_blank(),
+    legend.position = "inside",
+    legend.position.inside = c(0.01, 0.01),
+    legend.justification.inside = c("left", "bottom"),
+    legend.direction="horizontal",
+    legend.text = element_text(face = "italic"),
+    legend.key.size = unit(0.8, "char")
+  )
+
+richViol
+```
+
+
+```{r}
+comboViol <- (richViol / jacViol) + plot_annotation(tag_levels = "A")
+
+
+comboViol
+```
+
+
+
+```{r}
+
+
+ggsave(plot = comboViol, "results_bs/PacBioReads_Combo.tiff",
+       device = ragg::agg_tiff,
+       width = 180,
+       height = 120,
+       units = "mm",
+       res    = 300,
+       compression = "lzw",
+       bg = "white",
+      )
+
+```
+
+
+
+
+# Session Info
+```{r}
+sessionInfo()
+```
+
