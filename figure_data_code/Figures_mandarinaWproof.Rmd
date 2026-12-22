@@ -3,7 +3,7 @@ title: "p50ma W origin"
 output: html_document
 date: "2026-07-05"
 ---
-```{r setup, include=FALSE}
+```{r setup, include=TRUE}
 knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
 #setwd("D:/work/Bmori/manuscript/Figures")
 library (tidyverse)
@@ -16,6 +16,14 @@ library (ragg)
 ```{r markers}
 markers <- read_tsv("./Input_files/Wmarkers_assemblies_selected.tsv")
 
+markerSize <- c(959,694,737)
+names(markerSize) <- c("Rikishi", "W-Yamato", "Yukemuri-L")
+
+# Calculate the 80% threshold for each marker
+markerThreshold <- data.frame(
+  name = names(markerSize),
+  threshold = 0.8 * unname(markerSize)
+)
 
 # markers %>% ggplot() +
 #   geom_point(aes(x=strain, y=align_len), size = 2) +
@@ -26,8 +34,15 @@ markers <- read_tsv("./Input_files/Wmarkers_assemblies_selected.tsv")
 
 fig2 <- markers %>% ggplot() +
   geom_point(aes(x=strain, y=align_len), size = 2) +
+  geom_hline(
+    data = markerThreshold,
+    aes(yintercept = threshold),
+    linetype = "dashed",
+    color = "red3",
+    linewidth = 0.5
+  ) +
   facet_wrap(~name, ncol = 1) +
-  ylim (600, 1400) +
+  ylim (500, 1400) +
   xlab("Silkworm Strain") + ylab("Alignment Length (bp)") +
   theme_light(12)
 
