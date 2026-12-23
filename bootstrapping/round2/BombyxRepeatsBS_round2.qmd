@@ -1440,3 +1440,125 @@ quantile(
 
 
 So the W has a Jaccard similarity approximately 0.25 lower than the median of the other chromosomes (95% bootstrap CI ...).
+
+
+
+# Landscapes
+
+## Import data
+
+
+```{r}
+div <- readr::read_delim ("Bombyx_assemblies_landscapes_RepClass_prop.tsv.gz") 
+
+div$Group <- trimws(div$Group)
+div$Group[div$Group == "PLE"] <- "Penelope"
+div$Group[div$Group == "RC"] <- "Helitron"
+
+
+div |>
+  dplyr::mutate(Chromosome = forcats::fct_relevel(as.factor(Chromosome), "W", "A", "Z"))  |> 
+  dplyr::mutate(Group = forcats::fct_relevel(as.factor(Group) , repclasslevels)) -> div
+ 
+```
+
+
+
+## Plot Landscapes
+```{r}
+xMax <- 50
+
+mori <- div |> dplyr::filter(Taxon == "mori") |> ggplot(aes(weight=Proportion)) +
+  geom_histogram (aes(x=Div, fill=Group), 
+                  binwidth = 1,
+                  boundary = 0,
+                  closed = "left",
+                  color="white", 
+                  linewidth = 0.1) + 
+  facet_grid(Chromosome ~ Taxon, scales = "free_y") + 
+  ylab("Chromosome % ") + xlab ("Kimura Substitution Level") + theme_cowplot(12) + 
+  theme(legend.title = element_blank(), legend.position = "none") +
+  scale_fill_manual (values = Repeat_colors) +
+  theme(strip.text.x = element_text(face="italic")) +
+  coord_cartesian(xlim = c(0, xMax))
+
+
+mandarina <- div |> dplyr::filter(Taxon == "mandarina") |> ggplot(aes(weight=Proportion)) +
+  geom_histogram (aes(x=Div, fill=Group), 
+                  binwidth = 1,
+                  boundary = 0,
+                  closed = "left",
+                  color="white", 
+                  linewidth = 0.1) + 
+  facet_grid(Chromosome ~ Taxon, scales = "free_y") + 
+  ylab("Chromsome % ") + xlab ("Kimura Substitution Level") + theme_cowplot(12) + 
+  theme(legend.title = element_blank(), legend.position = "none") +
+  scale_fill_manual (values = Repeat_colors) +
+  theme(strip.text.x = element_text(face="italic")) +
+  coord_cartesian(xlim = c(0, xMax))
+
+#plot(mori)
+#plot(mandarina)
+plot_grid(mori, mandarina)
+```
+
+
+
+```{r}
+
+ggsave(
+  "results_bs/Assembly_Landscapes_RepClas.tiff",
+  plot   = plot_grid(mori, mandarina),
+  device = ragg::agg_tiff,
+  width  = 180, height = 100, units = "mm",
+  res    = 300,
+  compression = "lzw",
+  bg = "white",
+  scale = 1.2
+)
+```
+
+
+##Combine Plots
+
+```{r}
+fig4 <- ggdraw( xlim = c(0, 180), ylim = c(0, 200))+
+  draw_plot (plotRepeatTypes2, x=0,y=90, width = 90,height = 110) +
+  draw_plot (plotRichness2, x=0,y=0, width = 94,height = 88) +
+  draw_plot (mori, x=95,y=102, width = 80,height = 98) +
+  draw_plot (mandarina, x=95,y=0, width = 80,height = 98) +
+  draw_label("A", x = 2, y = 195, fontface = 'bold', size = 12) +
+  draw_label("B", x = 2, y = 93, fontface = 'bold', size = 12) +
+  draw_label("C", x = 97, y = 195, fontface = 'bold', size = 12) +
+  draw_label("D", x = 97, y = 93, fontface = 'bold', size = 12)
+
+
+fig4
+```
+
+
+```{r}
+
+ggsave(
+  "results_bs/Fig4_AssemblyRepeats.tiff",
+  plot   = fig4,
+  device = ragg::agg_tiff,
+  width  = 180, 
+  height = 140, 
+  units = "mm",
+  res    = 300,
+  compression = "lzw",
+  bg = "white",
+  scale = 1.3
+)
+```
+
+
+# SessionInfo & Save
+
+
+```{r}
+save.image(file = "BombyxRepeatBS_objects.Rda")
+sessionInfo()
+```
+

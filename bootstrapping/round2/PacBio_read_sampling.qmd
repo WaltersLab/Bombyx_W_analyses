@@ -94,6 +94,7 @@ inventory <- distinct(inventory)
 ```
 
 
+## Inspect read length distribution
 
 Inspect distribution of read lengths
 
@@ -113,6 +114,25 @@ inventory |> group_by(taxon, chromosome) |>
                 font_size = 9, fixed_thead = T) |>
   scroll_box(width = "100%")
 ```
+
+```{r}
+inventory |> group_by(taxon) |> 
+  filter(chromosome != "W", chromosome != "Chr1") |> 
+  summarize(
+    count = n(),
+    min = min(read_length),
+    q25 = quantile(read_length, 0.25),
+    median = median(read_length),
+    mean = mean(read_length),
+    q75 = quantile(read_length, 0.75),
+    max = max(read_length),
+    stddev = sd(read_length)) |> 
+  kbl(caption = "Autosomal Read length distribution") |>  
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                font_size = 9, fixed_thead = T) |>
+  scroll_box(width = "100%")
+```
+
 
 
 ```{r, fig}
@@ -380,6 +400,18 @@ write.csv(x= jacObs ,
 ```
 
 
+Compare mean richness for non-W chromosomes
+```{r}
+jacObs |> filter(chromosome != "W") |>
+  summarize(
+    meanRichMori = mean(richness_1),
+    meanRichMand = mean(richness_2)
+  )
+
+```
+
+
+
 ```{r}
 jacObs |> 
   filter(chromosome == "W") |> 
@@ -464,9 +496,151 @@ ggsave(plot = comboViol, "results_bs/PacBioReads_Combo.tiff",
 
 
 
+# Landscapes
+
+## Configure details
+
+```{r}
+
+repclasslevels <- c("Satellite",  "Helitron" , "DNA", "SINE", "LINE", "Penelope",
+                    "LTR" , "Unknown", "snRNA", "tRNA", "rRNA", "Simple_repeat" )
+
+Repeat_colors <- c(
+  Satellite = "#88CCEE",
+  Helitron = "#117733",
+  DNA = "#332288",
+  SINE = "#AA4499",
+  LINE = "#999933",
+  Penelope = "#6699CC",
+  LTR =  "#661100",
+  Unknown = "#888888"
+)
+```
+
+
+## Import data
+```{r}
+div <- readr::read_delim ("Bombyx_reads_landscape_RepClass.tsv.gz") 
+#div <- readr::read_delim("/Users/j036w617/Downloads/Bombyx_reads_landscape_RepClas_proportions.tsv")
+
+div$Group <- trimws(div$Group)
+div$Group[div$Group == "PLE"] <- "Penelope"
+div$Group[div$Group == "RC"] <- "Helitron"
+
+
+div |>
+  dplyr::mutate(Chromosome = forcats::fct_relevel(as.factor(Chromosome), "W", "A", "Z"))  |> 
+  dplyr::mutate(Group = forcats::fct_relevel(as.factor(Group) , repclasslevels)) -> div
+```
+
+
+
+```{r}
+xMax <- 50
+
+removeRep <- "rRNA"
+removeReps <- c("snRNA", "tRNA", "rRNA", "Simple_repeat")
+
+mori <- div |> dplyr::filter(Taxon == "mori") |> 
+  dplyr::filter(Group != removeReps) |> 
+  ggplot(aes(weight=Proportion)) +
+  geom_histogram (aes(x=Div, fill=Group), 
+                  binwidth = 1,
+                  boundary = 0,
+                  closed = "left",
+                  color="white", 
+                  linewidth = 0.1) + 
+  facet_grid(Chromosome ~ Taxon, scales = "free_y") + 
+  ylab("Chromosome % ") + xlab ("Kimura Substitution Level") + theme_cowplot(12) + 
+  #theme(legend.title = element_blank(), legend.position = "none") +
+  scale_fill_manual (values = Repeat_colors) +
+  theme(strip.text.x = element_text(face="italic")) +
+  coord_cartesian(xlim = c(0, xMax))
+
+
+mandarina <- div |> dplyr::filter(Taxon == "mandarina") |>
+  dplyr::filter(Group != removeReps) |> 
+  ggplot(aes(weight=Proportion)) +
+  geom_histogram (aes(x=Div, fill=Group), 
+                  binwidth = 1,
+                  boundary = 0,
+                  closed = "left",
+                  color="white", 
+                  linewidth = 0.1) + 
+  facet_grid(Chromosome ~ Taxon, scales = "free_y") + 
+  ylab("Chromosome % ") + xlab ("Kimura Substitution Level") + theme_cowplot(12) + 
+  #theme(legend.title = element_blank(), legend.position = "none") +
+  scale_fill_manual (values = Repeat_colors) +
+  theme(strip.text.x = element_text(face="italic")) +
+  coord_cartesian(xlim = c(0, xMax))
+
+#plot(mori)
+#plot(mandarina)
+#plot_grid(mori, mandarina)
+
+mori + mandarina + plot_layout(guides = "collect") 
+```
+
+
+```{r}
+
+landscape <- div |> 
+  dplyr::filter(Group != removeReps) |> 
+  ggplot(aes(weight=Proportion)) +
+  geom_histogram (aes(x=Div, fill=Group), 
+                  binwidth = 1,
+                  boundary = 0,
+                  closed = "left",
+                  color="white", 
+                  linewidth = 0.1) + 
+  facet_grid(Taxon ~ Chromosome , scales = "free_y") + 
+  ylab("Chromosome % ") + xlab ("Kimura Substitution Level") + theme_cowplot(12) + 
+  #theme(legend.title = element_blank(), legend.position = "none") +
+  scale_fill_manual (values = Repeat_colors) +
+  theme(strip.text.x = element_text(face="italic")) +
+  coord_cartesian(xlim = c(0, xMax))
+
+landscape
+
+```
+
+
+
+## Combine Violin & Landscape
+
+```{r, fig.height= 14, fig.width = 12}
+ outplot <- (richViol / jacViol) /
+   ((mori + mandarina) + plot_layout(guides = "collect") ) +
+
+  plot_annotation(tag_levels = "A")
+
+outplot
+
+```
+
+
+
+
+```{r}
+
+
+ggsave(plot = outplot, "results_bs/PacBioReads_ViolLandscape.tiff",
+       device = ragg::agg_tiff,
+       width = 180,
+       height = 180,
+       units = "mm",
+       res    = 300,
+       compression = "lzw",
+       bg = "white",
+       scale = 1.2
+      )
+
+```
+
 
 # Session Info
 ```{r}
+save.image(file = "ReadAnalysisDataImage.Rda")
 sessionInfo()
 ```
 
