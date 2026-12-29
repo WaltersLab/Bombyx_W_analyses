@@ -22,6 +22,7 @@ library(kableExtra)
 library(ggplot2)
 library(dplyr)
 library(patchwork)
+library(cowplot)
 ```
 
 # Input data
@@ -627,7 +628,7 @@ outplot
 ggsave(plot = outplot, "results_bs/PacBioReads_ViolLandscape.tiff",
        device = ragg::agg_tiff,
        width = 180,
-       height = 180,
+       height = 150,
        units = "mm",
        res    = 300,
        compression = "lzw",
